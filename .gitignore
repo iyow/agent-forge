@@ -1,0 +1,53 @@
+.claude/settings.local.json
+.ralph/
+
+# Python project
+eeagentforge/.venv/
+eeagentforge/__pycache__/
+eeagentforge/**/__pycache__/
+eeagentforge/**/*.pyc
+eeagentforge/.mypy_cache/
+eeagentforge/.pytest_cache/
+eeagentforge/.ruff_cache/
+
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+*/node_modules/*
+
+# OMC
+.omc
+.agents
+.claude
+*_basic.mdc
+*.private.mdc
+*.sync.mdc
+mcp.json
+
+# LangGraph session checkpoints (runtime state, not source)                             
+.checkpoints/
+*.db
+*.db-shm
+*.db-wal

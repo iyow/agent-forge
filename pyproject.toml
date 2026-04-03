@@ -1,0 +1,45 @@
+[project]
+name = "eeagentforge"
+version = "0.1.0"
+description = "A universal agent factory framework driven by YAML configuration"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.135.2",
+    "langchain-anthropic>=1.4.0",
+    "langchain-google-genai>=4.2.1",
+    "langchain-ollama>=1.0.1",
+    "langchain-openai>=1.1.12",
+    "langgraph>=1.1.4",
+    "langgraph-checkpoint-sqlite>=2.0.11",
+    "mem0ai>=1.0.9",
+    "pydantic>=2.12.5",
+    "pydantic-settings>=2.11.0",
+    "python-multipart>=0.0.20",
+    "pyyaml>=6.0.3",
+    "uvicorn[standard]>=0.42.0",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.1",
+    "mypy>=1.0",
+    "pytest>=8.0",
+    "pytest-asyncio>=0.25",
+    "ruff>=0.1",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.mypy]
+python_version = "3.11"
+strict = true

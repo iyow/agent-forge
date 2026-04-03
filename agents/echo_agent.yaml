@@ -1,0 +1,28 @@
+# agents/echo_agent.yaml
+# Smoke-test agent for Phase 3. Uses only the built-in echo tool.
+# Demonstrates the full YAML-to-runtime path without external dependencies.
+#
+# Run (with a real API key):
+#   python -c "
+#   import asyncio
+#   from langchain_core.messages import HumanMessage
+#   from eeagentforge.config.models import AgentDefinition
+#   from eeagentforge.runtime import AgentRuntime
+#   definition = AgentDefinition.from_yaml('agents/echo_agent.yaml')
+#   runtime = AgentRuntime(definition)
+#   answer, logs = asyncio.run(runtime.arun([HumanMessage(content='Echo back: hello world')]))
+#   print(answer)
+#   for log in logs: print(log)
+#   "
+schema_version: "1.0"
+agent_id: echo-agent
+name: Echo Agent
+model: anthropic/claude-opus-4-6
+system_prompt: |
+  You are a test agent. When asked to echo something, use the echo tool
+  to return the text unchanged, then report what the tool returned.
+tools:
+  - echo
+max_steps: 5
+memory:
+  strategy: none

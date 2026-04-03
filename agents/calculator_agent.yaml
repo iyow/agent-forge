@@ -1,0 +1,16 @@
+# agents/calculator_agent.yaml
+# Calculator agent for Phase 3. Uses the built-in calculator tool.
+# Demonstrates arithmetic reasoning loop.
+schema_version: "1.0"
+agent_id: calculator-agent
+name: Calculator Agent
+model: anthropic/claude-opus-4-6
+system_prompt: |
+  You are a calculator agent. When the user gives you a math problem,
+  use the calculator tool to evaluate the expression, then report the result.
+  Show your work step by step.
+tools:
+  - calculator
+max_steps: 10
+memory:
+  strategy: none
