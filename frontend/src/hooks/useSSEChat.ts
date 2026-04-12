@@ -17,28 +17,73 @@ export interface DoneEvent {
   total_steps: number;
 }
 
+export type ChatEntry =
+  | { type: "user"; message: string; timestamp: string }
+  | { type: "step"; stepLog: StepLog };
+
 export interface UseSSEChatReturn {
-  steps: StepLog[];
+  entries: ChatEntry[];
   isStreaming: boolean;
   sessionId: string | null;
   error: string | null;
   sendMessage: (agentId: string, message: string) => Promise<void>;
+  resumeSession: (agentId: string, targetSessionId: string) => Promise<void>;
   clearSession: () => void;
 }
 
 export function useSSEChat(): UseSSEChatReturn {
-  const [steps, setSteps] = useState<StepLog[]>([]);
+  const [entries, setEntries] = useState<ChatEntry[]>([]);
   const [isStreaming, setIsStreaming] = useState(false);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const clearSession = useCallback(() => {
     setSessionId(null);
-    setSteps([]);
+    setEntries([]);
     setError(null);
   }, []);
 
+  const resumeSession = useCallback(async (agentId: string, targetSessionId: string) => {
+    setError(null);
+    try {
+      const resp = await fetch(`/agents/${agentId}/sessions/${targetSessionId}?format=steps`);
+      if (!resp.ok) {
+        setError("Failed to load session history.");
+        return;
+      }
+      const data: Array<Record<string, unknown>> = await resp.json();
+      const restored: ChatEntry[] = data
+        .filter((item) => item.type === "user" || item.type === "step")
+        .map((item) => {
+          if (item.type === "user") {
+            return { type: "user" as const, message: item.content as string, timestamp: "" };
+          }
+          return {
+            type: "step" as const,
+            stepLog: {
+              step: (item.step as number) || 0,
+              reasoning: (item.reasoning as string) || "",
+              tool_name: (item.tool_name as string | null) ?? null,
+              tool_input: (item.tool_input as Record<string, unknown> | null) ?? null,
+              observation: (item.observation as string | null) ?? null,
+              duration_ms: (item.duration_ms as number) || 0,
+              timestamp: (item.timestamp as string) || "",
+            },
+          };
+        });
+      setEntries(restored);
+      setSessionId(targetSessionId);
+    } catch {
+      setError("Failed to load session history.");
+    }
+  }, []);
+
   const sendMessage = useCallback(async (agentId: string, message: string) => {
+    // Add user message to the timeline immediately
+    setEntries((prev) => [
+      ...prev,
+      { type: "user", message, timestamp: new Date().toISOString() },
+    ]);
     setIsStreaming(true);
     setError(null);
 
@@ -48,7 +93,7 @@ export function useSSEChat(): UseSSEChatReturn {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message,
-          session_id: sessionId, // null on first call, UUID on subsequent (D-13/D-14)
+          session_id: sessionId,
         }),
       });
 
@@ -59,7 +104,6 @@ export function useSSEChat(): UseSSEChatReturn {
         return;
       }
 
-      // Use ReadableStream API (fetch + ReadableStream, NOT EventSource — EventSource is GET-only)
       const reader = (response.body as ReadableStream<Uint8Array>).getReader();
       const decoder = new TextDecoder();
       let buffer = "";
@@ -76,17 +120,14 @@ export function useSSEChat(): UseSSEChatReturn {
           if (line.startsWith("data: ")) {
             try {
               const data = JSON.parse(line.slice(6));
-              // step event
               if ("step" in data && typeof data.step === "number") {
                 const step = data as StepLog;
-                setSteps((prev) => [...prev, step]);
+                setEntries((prev) => [...prev, { type: "step", stepLog: step }]);
               }
-              // done event — "answer" field is only present in done events, not error events
               if ("session_id" in data && "answer" in data && !("error" in data)) {
                 const doneData = data as DoneEvent;
                 setSessionId(doneData.session_id);
               }
-              // error event — do NOT update sessionId to avoid contaminating next chat turn
               if ("error" in data) {
                 setError(
                   (data.error as { message?: string })?.message ?? "Stream error"
@@ -107,5 +148,5 @@ export function useSSEChat(): UseSSEChatReturn {
     }
   }, [sessionId]);
 
-  return { steps, isStreaming, sessionId, error, sendMessage, clearSession };
+  return { entries, isStreaming, sessionId, error, sendMessage, resumeSession, clearSession };
 }

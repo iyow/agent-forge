@@ -8,11 +8,16 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+from dotenv import load_dotenv
+
+load_dotenv()
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from eeagentforge.api.routers.agents import router as agents_router
+from eeagentforge.api.routers.groups import router as groups_router
 
 
 @asynccontextmanager
@@ -46,6 +51,7 @@ app.add_middleware(
 )
 
 app.include_router(agents_router)
+app.include_router(groups_router)
 
 # MUST BE LAST — StaticFiles catch-all shadows all routes registered after it.
 # Guard: API works without built frontend (CI, development without npm build).

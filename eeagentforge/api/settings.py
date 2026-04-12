@@ -8,7 +8,7 @@ class Settings(BaseSettings):
     agents_dir: str = "agents"
     checkpoints_db_path: str = ".checkpoints/agents.db"
 
-    model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
+    model_config = {"env_file": ".env", "env_file_encoding": "utf-8", "extra": "ignore"}
 
 
 settings = Settings()

@@ -19,6 +19,7 @@ from eeagentforge.api.schemas import (
     AgentSummary,
     ChatRequest,
     RegisterAgentRequest,
+    UpdateAgentRequest,
 )
 from eeagentforge.factory import registry
 
@@ -41,6 +42,16 @@ def _error_response(status_code: int, code: str, message: str) -> JSONResponse:
             }
         },
     )
+
+
+# ---------------------------------------------------------------------------
+# GET /agents/tools — list all registered tool names
+# ---------------------------------------------------------------------------
+
+@router.get("/tools")
+async def list_tools():
+    from eeagentforge.tools import registry as tool_registry
+    return sorted(tool_registry._tools.keys())
 
 
 # ---------------------------------------------------------------------------
@@ -136,6 +147,56 @@ async def delete_agent(agent_id: str):
         return _error_response(404, "agent_not_found", f"Agent '{agent_id}' not registered")
     registry.unregister(agent_id)
     return None
+
+
+# ---------------------------------------------------------------------------
+# PUT /agents/{agent_id} — update agent configuration
+# ---------------------------------------------------------------------------
+
+@router.put("/{agent_id}")
+async def update_agent(agent_id: str, req: UpdateAgentRequest):
+    """Update an existing agent's configuration. Returns updated AgentDefinition.
+
+    Only provided (non-None) fields are applied. Memory sub-fields
+    (memory_strategy, vector_store, extraction_model, embedder) are merged
+    into the existing MemoryConfig.
+    """
+    try:
+        current = registry.get(agent_id)
+    except KeyError:
+        return _error_response(404, "agent_not_found", f"Agent '{agent_id}' not registered")
+
+    from eeagentforge.config.models import AgentDefinition, MemoryConfig
+
+    # Build updated dict from current definition
+    data = current.model_dump()
+
+    # Apply top-level scalar updates
+    for field in ("name", "model", "system_prompt", "tools", "max_steps", "base_url", "api_key_env", "headers"):
+        value = getattr(req, field)
+        if value is not None:
+            data[field] = value
+
+    # Merge memory sub-fields into existing memory config
+    memory_data = data.get("memory", {})
+    if req.memory_strategy is not None:
+        memory_data["strategy"] = req.memory_strategy
+    if req.vector_store is not None:
+        memory_data["vector_store"] = req.vector_store
+    if req.extraction_model is not None:
+        memory_data["extraction_model"] = req.extraction_model
+    if req.embedder is not None:
+        memory_data["embedder"] = req.embedder
+    data["memory"] = memory_data
+
+    # Validate and store
+    try:
+        updated = AgentDefinition.model_validate(data)
+    except Exception as exc:
+        return _error_response(422, "validation_error", str(exc))
+
+    registry._agents[agent_id] = updated
+    return updated.model_dump()
 
 
 # ---------------------------------------------------------------------------
@@ -267,22 +328,56 @@ async def list_agent_sessions(agent_id: str):
 
 
 # ---------------------------------------------------------------------------
+# DELETE /agents/{agent_id}/sessions/{session_id} — delete session
+# ---------------------------------------------------------------------------
+
+@router.delete("/{agent_id}/sessions/{session_id}", status_code=204)
+async def delete_agent_session(agent_id: str, session_id: str):
+    """Delete a specific conversation session and its checkpoint data. Returns 204 on success."""
+    try:
+        registry.get(agent_id)
+    except KeyError:
+        return _error_response(404, "agent_not_found", f"Agent '{agent_id}' not registered")
+
+    from eeagentforge.factory.checkpointer import _conn
+    from eeagentforge.factory.sessions import delete_session
+
+    if _conn is None:
+        return _error_response(500, "db_unavailable", "Database connection not available")
+
+    deleted = await delete_session(_conn, session_id)
+    if not deleted:
+        return _error_response(404, "session_not_found", f"Session '{session_id}' not found")
+    return None
+
+
+# ---------------------------------------------------------------------------
 # GET /agents/{agent_id}/sessions/{session_id} — session detail (UI-05, D-17)
 # ---------------------------------------------------------------------------
 
 @router.get("/{agent_id}/sessions/{session_id}")
-async def get_session_detail(agent_id: str, session_id: str):
-    """Return message history for a specific session from LangGraph checkpoint (D-17)."""
+async def get_session_detail(agent_id: str, session_id: str, format: Optional[str] = None):
+    """Return message history for a specific session from LangGraph checkpoint (D-17).
+
+    Query params:
+      format=steps — return detailed step logs (tool names, inputs, observations)
+                     reconstructed from LangGraph checkpoint messages.
+      (default)   — return flat {role, content} message list.
+    """
     try:
         registry.get(agent_id)
     except KeyError:
         return _error_response(404, "agent_not_found", f"Agent '{agent_id}' not registered")
 
     from eeagentforge.factory import get_checkpointer
-    from eeagentforge.factory.sessions import get_session_messages
     checkpointer = await get_checkpointer()
-    messages = await get_session_messages(checkpointer, session_id)
-    return messages
+
+    if format == "steps":
+        from eeagentforge.factory.sessions import get_session_steps
+        return await get_session_steps(checkpointer, session_id)
+
+    from eeagentforge.factory.sessions import get_session_messages
+    return await get_session_messages(checkpointer, session_id)
 
 
 # ---------------------------------------------------------------------------

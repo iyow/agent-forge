@@ -92,6 +92,36 @@ async def list_sessions(conn: Any, agent_id: str) -> list[dict]:
     ]
 
 
+async def delete_session(conn: Any, session_id: str) -> bool:
+    """Delete a session from agent_sessions table and LangGraph checkpoint tables.
+
+    Args:
+        conn: The shared aiosqlite.Connection.
+        session_id: The session (thread_id) to delete.
+
+    Returns:
+        True if a row was deleted from agent_sessions, False if not found.
+    """
+    cursor = await conn.execute(
+        "DELETE FROM agent_sessions WHERE session_id = ?",
+        (session_id,),
+    )
+    deleted = cursor.rowcount > 0
+
+    # Also clean up LangGraph checkpoint data (same SQLite DB)
+    for table in ("checkpoints", "checkpoint_writes", "checkpoint_blobs"):
+        try:
+            await conn.execute(
+                f"DELETE FROM {table} WHERE thread_id = ?",  # noqa: S608
+                (session_id,),
+            )
+        except Exception:
+            pass  # table may not exist yet
+
+    await conn.commit()
+    return deleted
+
+
 async def get_session_messages(checkpointer: Any, session_id: str) -> list[dict]:
     """Retrieve message history for a session from LangGraph checkpoint state.
 
@@ -125,5 +155,88 @@ async def get_session_messages(checkpointer: Any, session_id: str) -> list[dict]
         role = "user" if msg_type == "human" else "assistant"
         content = msg.content if isinstance(msg.content, str) else str(msg.content)
         result.append({"role": role, "content": content})
+
+    return result
+
+
+def _extract_text_content(content: Any) -> str:
+    """Extract text from LangChain message content (handles Claude's list format)."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        text_parts = []
+        for block in content:
+            if isinstance(block, dict) and block.get("type") == "text":
+                text_parts.append(block.get("text", ""))
+            elif isinstance(block, str):
+                text_parts.append(block)
+        return "\n".join(text_parts)
+    return str(content)
+
+
+async def get_session_steps(checkpointer: Any, session_id: str) -> list[dict]:
+    """Retrieve detailed step logs for a session from LangGraph checkpoint state.
+
+    Reconstructs StepLog-like objects from the checkpoint message sequence:
+    - HumanMessage → {type: "user", content: ...}
+    - AIMessage with tool_calls → {type: "step", tool_name: ..., tool_input: ..., ...}
+    - AIMessage without tool_calls → {type: "step", tool_name: null, ...} (final answer)
+    - ToolMessage → consumed as observation for the preceding step
+
+    Args:
+        checkpointer: The AsyncSqliteSaver returned by get_checkpointer().
+        session_id: The LangGraph thread_id.
+
+    Returns:
+        List of dicts, each with a "type" field ("user" or "step").
+        Returns [] if session_id not found.
+    """
+    config = {"configurable": {"thread_id": session_id}}
+    try:
+        checkpoint_tuple = await checkpointer.aget_tuple(config)
+    except Exception:
+        return []
+
+    if checkpoint_tuple is None:
+        return []
+
+    state = checkpoint_tuple.checkpoint.get("channel_values", {})
+    messages = state.get("messages", [])
+
+    result: list[dict] = []
+    step_num = 0
+
+    for i, msg in enumerate(messages):
+        msg_type = getattr(msg, "type", None)
+
+        if msg_type == "human":
+            result.append({
+                "type": "user",
+                "content": _extract_text_content(msg.content),
+            })
+        elif msg_type == "ai":
+            step_num += 1
+            tool_calls = getattr(msg, "tool_calls", [])
+            tool_name = tool_calls[0]["name"] if tool_calls else None
+            tool_input = tool_calls[0]["args"] if tool_calls else None
+
+            # Look ahead for ToolMessage observation
+            observation = None
+            if i + 1 < len(messages):
+                next_msg = messages[i + 1]
+                if getattr(next_msg, "type", None) == "tool":
+                    observation = _extract_text_content(next_msg.content)
+
+            result.append({
+                "type": "step",
+                "step": step_num,
+                "reasoning": _extract_text_content(msg.content),
+                "tool_name": tool_name,
+                "tool_input": tool_input,
+                "observation": observation,
+                "duration_ms": 0,
+                "timestamp": "",
+            })
+        # ToolMessage is consumed as observation by the preceding AIMessage — skip
 
     return result

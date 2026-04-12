@@ -1,52 +1,94 @@
 # eeAgentForge
 
-A universal **agent factory framework** powered by YAML configuration, built on LangGraph for robust ReAct reasoning loops.
+A universal **agent factory framework** powered by YAML configuration, built on LangGraph for robust ReAct reasoning loops. Define agents declaratively — no code required.
 
 [中文](./README_zh.md) | English
 
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://python.org)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.135-green.svg)](https://fastapi.tiangolo.com)
 [![LangGraph](https://img.shields.io/badge/LangGraph-1.1-purple.svg)](https://langchain-ai.github.io/langgraph/)
+[![Tests](https://img.shields.io/badge/tests-116%20passing-brightgreen.svg)](#development)
+
+## Overview
+
+eeAgentForge lets you create specialized AI agents by writing YAML configuration files. One framework, infinite agent types — research assistants, code agents, customer service bots, and more.
+
+**The core promise:** Switch from Claude to GPT-4 to Gemini with a single YAML field change. No code rewrites, no infrastructure changes.
 
 ## Features
 
-- **YAML-Driven Configuration** — Define agents declaratively with no code
-- **Multi-Provider LLM Support** — OpenAI, Anthropic, Google Gemini, Ollama
-- **ReAct Reasoning Loop** — Built on LangGraph for reliable agent execution
-- **Memory System** — Session-only or persistent vector memory (Chroma/Qdrant)
-- **Built-in Tools** — Echo and Calculator ready to use
-- **Tool Registry** — Extensible custom tool system
-- **Session Persistence** — SQLite checkpointer for state continuity
-- **REST API** — FastAPI backend with SSE streaming
-- **Modern Frontend** — React 19 + Vite + Tailwind UI
+| Feature | Description |
+|---------|-------------|
+| **YAML-Driven Configuration** | Define agent personality, tools, memory strategy, and model in a single YAML file |
+| **Multi-Provider LLM Support** | OpenAI, Anthropic, Google Gemini, Ollama — swap providers with one config field |
+| **ReAct Reasoning Loop** | Built on LangGraph for reliable, observable agent execution with step logging |
+| **Memory System** | Three tiers: `none` (fresh session), `session_only` (in-memory), `persistent` (vector store) |
+| **Tool Registry** | Extensible custom tool system with built-in Echo and Calculator |
+| **Session Persistence** | SQLite checkpointer for state continuity across requests |
+| **REST API + SSE** | FastAPI backend with real-time streaming responses |
+| **Modern Web UI** | React 19 + Vite + Tailwind + shadcn/ui for agent management |
+| **Multi-Agent Group Chat** | Orchestrate multiple agents with @mention, parallel/serial/dependency dispatch |
+
+## Why eeAgentForge?
+
+```
+Traditional Approach:
+┌─────────────────────────────────────────────────────┐
+│  Research Agent    │ Code Agent    │客服 Agent     │
+│  ┌─────────────┐   │ ┌───────────┐ │ ┌─────────┐  │
+│  │ LangChain   │   │ │ LangChain │ │ │LangChain│  │
+│  │ Claude SDK  │   │ │  GPT-4    │ │ │ Gemini  │  │
+│  └─────────────┘   │ └───────────┘ │ └─────────┘  │
+└─────────────────────────────────────────────────────┘
+Each agent: different code, different provider, hard to maintain
+
+eeAgentForge Approach:
+┌─────────────────────────────────────────────────────┐
+│              eeAgentForge Framework                  │
+│  ┌─────────────────────────────────────────────┐   │
+│  │  agents/research.yaml │ agents/code.yaml      │   │
+│  └─────────────────────────────────────────────┘   │
+│  ┌─────────────────────────────────────────────┐   │
+│  │  Provider: Claude │ GPT-4 │ Gemini │ Ollama  │   │
+│  └─────────────────────────────────────────────┘   │
+└─────────────────────────────────────────────────────┘
+Same framework, same API, same UI — different YAML files
+```
 
 ## Architecture
 
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                         Frontend                             │
-│                    (React + Vite)                            │
-│                    localhost:5173                            │
-└─────────────────────┬───────────────────────────────────────┘
-                      │ HTTP/SSE
-┌─────────────────────▼───────────────────────────────────────┐
-│                    FastAPI Backend                          │
-│                   (REST API + SSE)                         │
-│                   localhost:8000                            │
-└─────────────────────┬───────────────────────────────────────┘
-                      │
-┌─────────────────────▼───────────────────────────────────────┐
-│                    AgentRuntime                             │
-│            (LangGraph ReAct Loop)                           │
-├──────────┬──────────┬──────────┬──────────┬────────────────┤
-│ Provider │ Provider │ Provider │ Provider │   Tool         │
-│  (OpenAI)│(Anthropic)│ (Gemini) │ (Ollama) │   Registry    │
-└──────────┴──────────┴──────────┴──────────┴────────────────┘
-                      │
-┌─────────────────────▼───────────────────────────────────────┐
-│                    Memory Layer                            │
-│              (Mem0ai + Chroma/Qdrant)                       │
-└─────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────┐
+│                           Frontend                                │
+│                    React 19 + Vite + Tailwind                    │
+│                    http://localhost:8000                          │
+└────────────────────────────┬────────────────────────────────────┘
+                             │ SSE Streaming
+┌────────────────────────────▼────────────────────────────────────┐
+│                        FastAPI Backend                            │
+│                   REST API + SSE Streaming                        │
+│                   localhost:8000 /api/v1                          │
+├─────────────────────────────────────────────────────────────────┤
+│  ┌─────────────────┐    ┌─────────────────┐                     │
+│  │  /agents/*      │    │  /groups/*      │                     │
+│  │  Single Agent   │    │  Multi-Agent    │                     │
+│  │  Chat           │    │  Group Chat     │                     │
+│  └─────────────────┘    └─────────────────┘                     │
+└────────────────────────────┬────────────────────────────────────┘
+                             │
+┌────────────────────────────▼────────────────────────────────────┐
+│                      AgentRuntime                                 │
+│               LangGraph ReAct Loop                                │
+├──────────────┬──────────────┬──────────────┬────────────────────┤
+│   Provider   │   Provider   │   Provider   │    Provider        │
+│   (Anthropic)│   (OpenAI)   │   (Gemini)   │    (Ollama)       │
+├──────────────┴──────────────┴──────────────┴────────────────────┤
+│                      Tool Registry                                │
+│                   Built-in + Custom Tools                         │
+├─────────────────────────────────────────────────────────────────┤
+│                      Memory Layer                                 │
+│              Mem0ai + Chroma/Qdrant (optional)                    │
+└─────────────────────────────────────────────────────────────────┘
 ```
 
 ## Quick Start
@@ -55,36 +97,46 @@ A universal **agent factory framework** powered by YAML configuration, built on 
 
 - Python 3.11+
 - Node.js 18+
-- API keys for your chosen LLM provider
+- API key for your chosen LLM provider
 
-### Backend Setup
+### 1. Clone & Install
 
 ```bash
-# Install dependencies
+git clone https://github.com/your-org/eeagentforge.git
+cd eeagentforge
+
+# Backend dependencies
 uv sync
 
-# Set environment variables
-export ANTHROPIC_API_KEY="sk-ant-..."   # For Anthropic models
-export OPENAI_API_KEY="sk-..."          # For OpenAI models
-# Or use .env file
+# Frontend dependencies
+cd frontend && npm install && cd ..
+```
 
-# Start the API server
+### 2. Configure Environment
+
+Create a `.env` file:
+
+```bash
+# Required: At least one LLM provider
+ANTHROPIC_API_KEY="sk-ant-..."
+OPENAI_API_KEY="sk-..."
+GOOGLE_API_KEY="..."
+# Or for local models:
+# OLLAMA_BASE_URL="http://localhost:11434"
+```
+
+### 3. Start the Application
+
+```bash
+# Start backend + frontend together
 uv run uvicorn eeagentforge.api.main:app --reload --port 8000
 ```
 
-### Frontend Setup
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-Visit `http://localhost:5173` to use the web UI.
+Visit `http://localhost:8000` to access the web UI.
 
 ## Agent Configuration
 
-Agents are defined as YAML files in the `agents/` directory:
+Agents live in the `agents/` directory as YAML files:
 
 ```yaml
 # agents/my_agent.yaml
@@ -93,20 +145,20 @@ agent_id: my-agent
 name: My Agent
 model: anthropic/claude-sonnet-4-20250514
 system_prompt: |
-  You are a helpful assistant that ...
+  You are a helpful assistant specialized in...
 tools:
   - echo
   - calculator
 max_steps: 25
 memory:
   strategy: session_only  # none | session_only | persistent
-  vector_store: chroma    # chroma | qdrant
+  vector_store: chroma    # chroma | qdrant (for persistent)
 ```
 
 ### Supported Models
 
-| Provider | Prefix | Example |
-|----------|--------|---------|
+| Provider | Model Prefix | Example |
+|----------|-------------|---------|
 | Anthropic | `anthropic/` | `anthropic/claude-opus-4-6` |
 | OpenAI | `openai/` | `openai/gpt-4o` |
 | Google | `google/` | `google/gemini-2.0-flash` |
@@ -124,22 +176,79 @@ headers:
   X-Corp-Tenant: team-a
 ```
 
+## Built-in Tools
+
+### Echo Tool
+
+Repeats input text — useful for testing.
+
+```yaml
+tools:
+  - echo
+```
+
+### Calculator Tool
+
+Safe mathematical expression evaluator (AST-based, no `eval`).
+
+```yaml
+tools:
+  - calculator
+```
+
+### Custom Tools
+
+Extend the tool registry in `eeagentforge/tools/`:
+
+```python
+from eeagentforge.tools.registry import tool
+
+@tool(name="weather", description="Get weather for a city")
+def get_weather(city: str) -> str:
+    # Your implementation
+    return f"The weather in {city} is sunny."
+```
+
 ## API Reference
 
-### POST /api/v1/agents/{agent_id}/chat
+### Single Agent Chat
+
+**POST** `/api/v1/agents/{agent_id}/chat`
 
 Stream chat with an agent:
 
 ```bash
 curl -X POST http://localhost:8000/api/v1/agents/echo-agent/chat \
   -H "Content-Type: application/json" \
-  -d '{"message": "Hello, world!", "session_id": null}' \
-  --no-buffer
+  -d '{"message": "Hello!", "session_id": null}'
 ```
 
-### POST /api/v1/agents
+**Response (SSE):**
 
-Register a new agent from YAML:
+```
+event: agent_start
+data: {"agent_id": "echo-agent", "round": 1}
+
+event: agent_step
+data: {"tool_name": "echo", "tool_input": {"text": "Hello!"}}
+
+event: agent_done
+data: {"answer": "Hello!"}
+
+event: round_done
+data: {"round": 1}
+```
+
+### Agent Management
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/v1/agents` | List all registered agents |
+| POST | `/api/v1/agents` | Register agent from YAML |
+| GET | `/api/v1/agents/{id}` | Get agent details |
+| DELETE | `/api/v1/agents/{id}` | Remove agent |
+
+Register a new agent:
 
 ```bash
 curl -X POST http://localhost:8000/api/v1/agents \
@@ -147,21 +256,34 @@ curl -X POST http://localhost:8000/api/v1/agents \
   --data-binary @agents/calculator_agent.yaml
 ```
 
-### GET /api/v1/agents
+### Group Chat
 
-List all registered agents:
+**POST** `/api/v1/groups/{group_id}/chat`
+
+Multi-agent conversation:
 
 ```bash
-curl http://localhost:8000/api/v1/agents
+curl -X POST http://localhost:8000/api/v1/groups/my-group/chat \
+  -H "Content-Type: application/json" \
+  -d '{"message": "@researcher Find info, @coder implement it", "user_id": "user1"}'
 ```
 
-## Memory Strategies
+**Group Management:**
 
-| Strategy | Description |
-|----------|-------------|
-| `none` | No memory, fresh session each time |
-| `session_only` | In-memory, single session only |
-| `persistent` | Vector store (Chroma/Qdrant), cross-session |
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| GET | `/api/v1/groups` | List all groups |
+| POST | `/api/v1/groups` | Create group |
+| POST | `/api/v1/groups/{id}/members` | Add agent to group |
+| DELETE | `/api/v1/groups/{id}` | Delete group |
+
+### Memory Strategies
+
+| Strategy | Behavior | Use Case |
+|----------|----------|----------|
+| `none` | No memory, fresh session each time | Stateless tasks |
+| `session_only` | In-memory, single session | Short conversations |
+| `persistent` | Vector store (Chroma/Qdrant) | Long-term knowledge |
 
 ## Development
 
@@ -179,24 +301,79 @@ uv run mypy eeagentforge/
 
 # Linting
 uv run ruff check eeagentforge/
+
+# Format code
+uv run ruff format eeagentforge/
 ```
 
 ### Project Structure
 
 ```
 eeagentforge/
-├── api/              # FastAPI routes and schemas
-├── config/           # Pydantic models and loaders
-├── factory/         # Agent registry and session management
-├── memory/          # Mem0ai integration
-├── providers/       # LLM provider adapters
-├── runtime/        # LangGraph execution engine
-└── tools/          # Tool registry and built-in tools
+├── api/                    # FastAPI routes and schemas
+│   ├── main.py            # App entry point with lifespan management
+│   ├── routers/           # API endpoint handlers
+│   ├── schemas.py         # Pydantic request/response models
+│   └── settings.py        # Environment configuration
+├── config/                # YAML configuration system
+│   ├── models.py         # Pydantic data contracts
+│   ├── loader.py         # YAML loading and validation
+│   └── errors.py         # Human-readable error formatting
+├── factory/              # Agent factory and session management
+│   ├── agent_registry.py # Agent YAML registry
+│   ├── factory.py        # AgentRuntime builder
+│   ├── checkpointer.py   # SQLite state persistence
+│   └── sessions.py       # Session tracking
+├── groupchat/           # Multi-agent orchestration
+│   ├── orchestrator.py  # Dispatch engine (parallel/serial/dependency)
+│   ├── models.py        # Group chat data models
+│   ├── mention.py       # @mention parsing
+│   ├── strategy.py      # Receive/visibility strategies
+│   └── store.py         # In-memory message store
+├── memory/             # Mem0ai integration
+│   └── factory.py      # Memory factory (persistent/session_only/none)
+├── providers/         # LLM provider adapters
+│   ├── anthropic.py   # ChatAnthropic wrapper
+│   ├── openai.py      # ChatOpenAI wrapper
+│   ├── gemini.py      # ChatGoogleGenerativeAI wrapper
+│   └── ollama.py      # ChatOllama wrapper
+├── runtime/          # LangGraph execution engine
+│   ├── agent.py       # AgentRuntime public API
+│   ├── graph.py       # StateGraph construction
+│   ├── nodes.py       # ReAct loop nodes
+│   └── state.py       # AgentState + StepLog
+└── tools/             # Tool registry and built-ins
+    ├── registry.py   # @tool decorator
+    └── builtin/      # echo, calculator
 
-agents/              # Agent YAML definitions
-frontend/            # React + Vite UI
-tests/               # Pytest test suite
+agents/                 # Agent YAML definitions
+├── echo_agent.yaml
+└── calculator_agent.yaml
+
+frontend/              # React 19 + Vite UI
+├── src/
+│   ├── components/   # React components
+│   ├── lib/         # Utilities
+│   └── App.tsx      # Main app
+└── package.json
+
+tests/                  # Pytest test suite
+├── api/               # API endpoint tests
+├── config/            # Config loading tests
+├── factory/           # Factory tests
+├── groupchat/         # Group chat tests
+├── memory/           # Memory integration tests
+├── providers/        # Provider adapter tests
+├── runtime/          # Runtime tests
+└── tools/            # Tool registry tests
 ```
+
+## Roadmap
+
+| Version | Milestone | Status |
+|---------|-----------|--------|
+| v1.0 | MVP — YAML config, 4 LLM providers, ReAct runtime, memory, API, Web UI | ✅ Shipped |
+| v2.0 | Agent templates, streaming output schema, multi-tenancy | Planned |
 
 ## License
 

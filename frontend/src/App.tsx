@@ -2,6 +2,8 @@
 import { useState } from "react";
 import Sidebar from "@/components/Sidebar";
 import AgentDetailPanel from "@/components/AgentDetailPanel";
+import GroupDetailPanel from "@/components/GroupDetailPanel";
+import type { Selection } from "@/types/group";
 
 export interface AgentSummary {
   agent_id: string;
@@ -12,7 +14,7 @@ export interface AgentSummary {
 }
 
 export default function App() {
-  const [selectedAgent, setSelectedAgent] = useState<AgentSummary | null>(null);
+  const [selection, setSelection] = useState<Selection | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
   const handleRefresh = () => setRefreshKey((k) => k + 1);
@@ -29,17 +31,19 @@ export default function App() {
       {/* Main area */}
       <div className="flex flex-1 overflow-hidden">
         <Sidebar
-          selectedAgentId={selectedAgent?.agent_id ?? null}
-          onSelect={setSelectedAgent}
-          onAgentsChanged={handleRefresh}
+          selection={selection}
+          onSelect={setSelection}
+          onDataChanged={handleRefresh}
           refreshKey={refreshKey}
         />
         <main className="flex-1 min-w-0 overflow-hidden">
-          {selectedAgent ? (
-            <AgentDetailPanel agent={selectedAgent} />
+          {selection?.kind === "agent" ? (
+            <AgentDetailPanel key={selection.agent.agent_id} agent={selection.agent} />
+          ) : selection?.kind === "group" ? (
+            <GroupDetailPanel key={selection.group.group_id} group={selection.group} />
           ) : (
-            <div className="flex items-center justify-center h-full text-muted-foreground text-sm">
-              Select an agent from the sidebar to get started.
+            <div className="flex flex-col items-center justify-center h-full text-muted-foreground gap-2">
+              <p className="text-sm">Select an agent or group from the sidebar to get started.</p>
             </div>
           )}
         </main>

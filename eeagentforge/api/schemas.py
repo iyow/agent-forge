@@ -55,3 +55,64 @@ class MemoryItem(BaseModel):
     memory: Optional[str] = None
     # mem0 returns various key shapes — use flexible model
     model_config = ConfigDict(extra="allow")
+
+
+# --- Group Chat Schemas ---
+
+
+class CreateGroupMemberRequest(BaseModel):
+    agent_id: str
+    receive_strategy: str = "all"
+    visibility: str = "full"
+    keywords: list[str] = []
+    priority: int = 0
+    depends_on: list[str] = []
+
+
+class CreateGroupRequest(BaseModel):
+    name: str
+    members: list[CreateGroupMemberRequest]
+    dispatch_mode: str = "parallel"
+    max_rounds: int = 10
+    max_agent_depth: int = 5
+
+
+class GroupChatMessage(BaseModel):
+    message: str
+    user_id: str = "anonymous"
+
+
+class UpdateMemberRequest(BaseModel):
+    receive_strategy: str | None = None
+    visibility: str | None = None
+    keywords: list[str] | None = None
+    priority: int | None = None
+    depends_on: list[str] | None = None
+
+
+class UpdateAgentRequest(BaseModel):
+    """Partial update for an agent's configuration (PUT /agents/{id})."""
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = None
+    model: str | None = None
+    system_prompt: str | None = None
+    tools: list[str] | None = None
+    max_steps: int | None = None
+    memory_strategy: str | None = None
+    vector_store: str | None = None
+    base_url: str | None = None
+    api_key_env: str | None = None
+    headers: dict[str, str] | None = None
+    extraction_model: str | None = None
+    embedder: str | None = None
+
+
+class UpdateGroupRequest(BaseModel):
+    """Partial update for group-level configuration (PUT /groups/{id})."""
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = None
+    dispatch_mode: str | None = None
+    max_rounds: int | None = None
+    max_agent_depth: int | None = None

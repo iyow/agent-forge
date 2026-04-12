@@ -119,7 +119,26 @@ def build_nodes(
             + memory_messages
             + list(state["messages"])
         )
-        response: AIMessage = await llm_with_tools.ainvoke(all_messages)
+
+        # Consolidate consecutive SystemMessages at the start into a single one
+        # to avoid "Received multiple non-consecutive system messages" API warnings.
+        # This handles: agent system_prompt + memory SystemMessage + group-chat context SystemMessage.
+        system_parts: list[str] = []
+        non_system_messages: list = []
+        past_system = False
+        for msg in all_messages:
+            if not past_system and isinstance(msg, SystemMessage):
+                system_parts.append(msg.content)
+            else:
+                past_system = True
+                non_system_messages.append(msg)
+        final_messages = (
+            [SystemMessage(content="\n\n".join(system_parts))] + non_system_messages
+            if system_parts
+            else non_system_messages
+        )
+
+        response: AIMessage = await llm_with_tools.ainvoke(final_messages)
 
         # Extract token count — usage_metadata is a TypedDict (dict), use .get() (Pitfall 4)
         token_count: int | None = None
@@ -133,12 +152,24 @@ def build_nodes(
             tool_name = response.tool_calls[0].get("name")
             tool_input = response.tool_calls[0].get("args")
 
+        # Normalize content: Claude 4.x returns content as list[dict] content blocks
+        # e.g. [{"type": "text", "text": "...", "index": 0}] — extract text only.
+        raw_content = response.content
+        if isinstance(raw_content, list):
+            normalized_content = " ".join(
+                block.get("text", "")
+                for block in raw_content
+                if isinstance(block, dict) and block.get("type") == "text"
+            )
+        else:
+            normalized_content = raw_content or ""
+
         # Create a fresh AIMessage copy to prevent LangGraph add_messages ID-mutation
         # from causing the same object returned by a stub to be treated as a duplicate.
         # In production, each LLM call returns a new object, but tests reuse the same
         # AIMessage instance via AsyncMock.return_value — copying ensures unique IDs.
         fresh_response = AIMessage(
-            content=response.content or "",
+            content=normalized_content,
             tool_calls=list(response.tool_calls) if response.tool_calls else [],
         )
 
